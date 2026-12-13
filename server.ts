@@ -947,6 +947,106 @@ async function startServer() {
     res.json({ logoUrl: storeLogoUrl });
   });
 
+  // GET Store Logo binary image (same-origin for PDF embedding)
+  app.get('/api/settings/logo/image', async (req, res) => {
+    try {
+      if (!storeLogoUrl) {
+        const dbLogo = await dbGetStoreSettings('store_logo');
+        if (dbLogo) {
+          storeLogoUrl = (typeof dbLogo === 'object' ? (dbLogo.logoUrl || '') : String(dbLogo)).replace(/jaws\.app\.br/gi, 'b3.seg.br');
+        }
+      }
+      const targetUrl = (storeLogoUrl || '').trim();
+      if (!targetUrl) {
+        return res.status(404).send('Store logo not configured');
+      }
+
+      // If logo was uploaded directly to /api/images/:id
+      if (targetUrl.startsWith('/api/images/')) {
+        const imgId = targetUrl.replace('/api/images/', '').trim();
+        if (!/^[a-zA-Z0-9_-]{4,80}$/.test(imgId)) {
+          return res.status(400).send('Invalid logo ID');
+        }
+        const cached = uploadedImagesCache.get(imgId);
+        if (cached) {
+          res.setHeader('Content-Type', cached.mimeType);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('Content-Security-Policy', "default-src 'none'");
+          res.setHeader('Cache-Control', 'public, max-age=300');
+          return res.send(cached.buffer);
+        }
+        const dbImg = await dbGetUploadedImage(imgId);
+        if (!dbImg) return res.status(404).send('Logo image not found');
+        const buf = Buffer.from(dbImg.dataBase64, 'base64');
+        cacheUploadedImage(imgId, dbImg.mimeType, buf);
+        res.setHeader('Content-Type', dbImg.mimeType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'");
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        return res.send(buf);
+      }
+
+      // Validate external HTTPS URL strictly (block private/loopback hosts)
+      let parsed: URL;
+      try {
+        parsed = new URL(targetUrl);
+      } catch {
+        return res.status(400).send('Invalid logo URL');
+      }
+      if (parsed.protocol !== 'https:') {
+        return res.status(400).send('Only HTTPS logo URLs are allowed');
+      }
+      const host = parsed.hostname.toLowerCase();
+      const isBlockedHost =
+        host === 'localhost' ||
+        host === '::1' ||
+        host === '0.0.0.0' ||
+        host.endsWith('.local') ||
+        host.endsWith('.internal') ||
+        /^127\./.test(host) ||
+        /^10\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^169\.254\./.test(host) ||
+        /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+      if (isBlockedHost) {
+        return res.status(403).send('Blocked host');
+      }
+
+      const upstream = await fetch(parsed.toString(), {
+        signal: AbortSignal.timeout(5000),
+        redirect: 'manual'
+      });
+      if (!upstream.ok) {
+        return res.status(404).send('Logo unavailable');
+      }
+      const arrayBuf = await upstream.arrayBuffer();
+      const buf = Buffer.from(arrayBuf);
+      if (buf.length === 0 || buf.length > 2 * 1024 * 1024) {
+        return res.status(400).send('Invalid logo size');
+      }
+
+      const rawMime = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const candidateMimes = rawMime
+        ? [rawMime === 'image/jpg' ? 'image/jpeg' : rawMime]
+        : ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+      const verifiedMime = candidateMimes.find(m => verifyImageMagicBytes(m, buf))
+        || (['image/png', 'image/jpeg', 'image/webp', 'image/gif'].find(m => verifyImageMagicBytes(m, buf)));
+
+      if (!verifiedMime) {
+        return res.status(400).send('Logo is not a supported image');
+      }
+
+      res.setHeader('Content-Type', verifiedMime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'");
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.send(buf);
+    } catch (err) {
+      console.warn('[Store Logo Image] Error:', err);
+      return res.status(502).send('Error loading store logo');
+    }
+  });
+
   // POST Store Logo (Save to Database)
   app.post('/api/settings/logo', async (req, res) => {
     try {

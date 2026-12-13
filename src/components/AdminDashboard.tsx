@@ -85,6 +85,7 @@ import { TopProductsReport } from './TopProductsReport';
 import { LoyaltyManagementPanel } from './LoyaltyManagementPanel';
 import { sanitizeImageUrl } from '../utils/imageUrl';
 import { uploadImageFromComputer } from '../utils/imageUpload';
+import { generateStockManualPdf, generateReadyProductsManualPdf } from '../utils/generateManualPdfs';
 import {
   getDeliverySettings,
   saveDeliverySettings,
@@ -1047,6 +1048,7 @@ export default function AdminDashboard({
   const [readyProductPhotoUrlInput, setReadyProductPhotoUrlInput] = useState<string>('');
   const [uploadingImageTarget, setUploadingImageTarget] = useState<'ingredient-edit' | 'ingredient-quick' | 'product-edit' | 'product-quick' | null>(null);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [generatingManualPdf, setGeneratingManualPdf] = useState<'stock' | 'ready' | null>(null);
 
   const handleComputerImageUpload = async (
     file: File | undefined,
@@ -2945,6 +2947,24 @@ export default function AdminDashboard({
                 </button>
 
                 <button
+                  type="button"
+                  disabled={generatingManualPdf === 'stock'}
+                  onClick={async () => {
+                    setGeneratingManualPdf('stock');
+                    try {
+                      await generateStockManualPdf();
+                    } finally {
+                      setGeneratingManualPdf(null);
+                    }
+                  }}
+                  className="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-extrabold text-xs px-3 py-2 rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60"
+                  title="Baixar manual em PDF (com logo) ensinando como inserir um produto no Controle de Estoque"
+                >
+                  <FileText className="h-4 w-4 text-indigo-600" />
+                  <span>{generatingManualPdf === 'stock' ? 'Gerando...' : 'Manual PDF'}</span>
+                </button>
+
+                <button
                   onClick={() => {
                     setEditingIngredient({
                       name: '',
@@ -4674,6 +4694,23 @@ export default function AdminDashboard({
               >
                 <Download className="h-4 w-4 text-brand-green" />
                 <span>Baixar PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={generatingManualPdf === 'ready'}
+                onClick={async () => {
+                  setGeneratingManualPdf('ready');
+                  try {
+                    await generateReadyProductsManualPdf();
+                  } finally {
+                    setGeneratingManualPdf(null);
+                  }
+                }}
+                className="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-extrabold text-xs px-3.5 py-2 rounded-xl transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60"
+                title="Baixar manual em PDF (com logo) ensinando como inserir um produto em Produtos Prontos"
+              >
+                <FileText className="h-4 w-4 text-indigo-600" />
+                <span>{generatingManualPdf === 'ready' ? 'Gerando...' : 'Manual PDF'}</span>
               </button>
               <button
                 onClick={() => {

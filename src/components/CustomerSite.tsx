@@ -2079,27 +2079,21 @@ export default function CustomerSite({
                                 ))}
                               </div>
                             </div>
-                          ) : promoItem.sandwichConfig ? (
+                          ) : (promoItem.description?.trim() || promoItem.sandwichConfig) ? (
                             <div className="mt-2 bg-rose-50/70 border border-rose-200/60 rounded-xl p-2.5 space-y-1 text-slate-700 text-xs">
                               <span className="text-[10px] font-black text-rose-900 uppercase tracking-wider block">
                                 Composição:
                               </span>
-                              <p className="text-[11px] font-medium leading-relaxed">
-                                {[
-                                  promoItem.sandwichConfig.bread && `Pão ${promoItem.sandwichConfig.bread}`,
-                                  promoItem.sandwichConfig.protein && promoItem.sandwichConfig.protein,
-                                  promoItem.sandwichConfig.cheese && promoItem.sandwichConfig.cheese,
-                                  promoItem.sandwichConfig.veggies?.length ? promoItem.sandwichConfig.veggies.join(', ') : null
+                              <p className="text-[11px] font-medium leading-relaxed whitespace-pre-line">
+                                {promoItem.description?.trim() || [
+                                  promoItem.sandwichConfig?.bread && `Pão ${promoItem.sandwichConfig.bread}`,
+                                  promoItem.sandwichConfig?.protein && promoItem.sandwichConfig.protein,
+                                  promoItem.sandwichConfig?.cheese && promoItem.sandwichConfig.cheese,
+                                  promoItem.sandwichConfig?.veggies?.length ? promoItem.sandwichConfig.veggies.join(', ') : null
                                 ].filter(Boolean).join(' • ')}
                               </p>
                             </div>
-                          ) : (
-                            promoItem.description && (
-                              <p className="text-xs text-slate-600 font-medium line-clamp-2 mt-1.5">
-                                {promoItem.description}
-                              </p>
-                            )
-                          )}
+                          ) : null}
                         </div>
 
                         {/* Preço e Botão Único: Adicionar na Sacola */}
